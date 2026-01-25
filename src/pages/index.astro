@@ -1,38 +1,12 @@
 ---
+import SiteLayout from "../layouts/SiteLayout.astro";
 import HeroSlideshow from "../components/HeroSlideshow.jsx";
 ---
 
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-
-    <title>Rob Danielson — Works</title>
-
-    <meta
-      name="description"
-      content="Photography and visual works by Rob Danielson."
-    />
-
-    <!-- Optional: basic SEO / social -->
-    <meta property="og:title" content="Rob Danielson — Works" />
-    <meta property="og:description" content="Photography and visual works by Rob Danielson." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://robdanielson.works" />
-
-    <style>
-      /* Remove default margins so slideshow is truly fullscreen */
-      html, body {
-        margin: 0;
-        padding: 0;
-        height: 100%;
-        background: #000;
-      }
-    </style>
-  </head>
-
-  <body>
-    <HeroSlideshow client:load />
-  </body>
-</html>
+<SiteLayout
+  title="Rob Danielson — Photography"
+  description="Photography by Rob Danielson."
+  url="https://robdanielson.works"
+>
+  <HeroSlideshow client:load />
+</SiteLayout>
