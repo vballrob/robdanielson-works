@@ -82,7 +82,12 @@ import FullscreenToggle from "../components/FullscreenToggle.jsx";
 
       @media (max-width: 640px) {
         .wrap {
-          padding: 22px 18px 60px;
+          /* Mobile: let imagery use full screen width; header carries its own padding */
+          padding: 0 0 48px;
+        }
+
+        .topbar {
+          padding: 16px 14px 12px;
         }
 
         nav {
@@ -91,7 +96,18 @@ import FullscreenToggle from "../components/FullscreenToggle.jsx";
 
         .fsRightRail {
           right: 18px;
+          display: none;
         }
+      }
+
+      /* Mobile (coarse pointer / phones & tablets): never show fullscreen control */
+      @media (hover: none) and (pointer: coarse) {
+        .fsRightRail { display: none; }
+      }
+
+      /* Also hide fullscreen control for narrower viewports (belt + suspenders) */
+      @media (max-width: 900px) {
+        .fsRightRail { display: none; }
       }
     </style>
   </head>

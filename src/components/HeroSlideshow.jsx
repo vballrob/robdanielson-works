@@ -25,7 +25,7 @@ export default function HeroSlideshow() {
 
   // iOS Safari can be finicky with Swiper touch in certain layouts.
   // Add a small, deterministic touch-swipe fallback (mobile only via CSS/layout).
-  const touchSwipeRef = useRef({ x0: 0, y0: 0, t0: 0, active: false });
+  const touchSwipeRef = useRef({ x0: 0, y0: 0, t0: 0, active: false, lock: null });
 
   // Fade UI in on activity; fade out after idle delay
   useEffect(() => {
@@ -55,7 +55,31 @@ export default function HeroSlideshow() {
     const onTs = (e) => {
       const t = e.touches && e.touches[0];
       if (!t) return;
-      touchSwipeRef.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), active: true };
+      touchSwipeRef.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), active: true, lock: null };
+    };
+
+    // IMPORTANT: iOS Safari may cancel "click"/"touchend" behaviors when it thinks a scroll is happening.
+    // Use a non-passive touchmove listener to prevent vertical scroll ONLY once we detect a horizontal swipe.
+    const onTm = (e) => {
+      const s = touchSwipeRef.current;
+      if (!s.active) return;
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+
+      const dx = t.clientX - s.x0;
+      const dy = t.clientY - s.y0;
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+
+      // Decide lock direction after a small movement.
+      if (s.lock == null && (absX > 10 || absY > 10)) {
+        s.lock = absX > absY * 1.2 ? "x" : "y";
+      }
+
+      // If we're horizontally swiping, stop the page from interpreting it as scroll.
+      if (s.lock === "x") {
+        e.preventDefault();
+      }
     };
     const onTe = (e) => {
       const s = touchSwipeRef.current;
@@ -79,6 +103,7 @@ export default function HeroSlideshow() {
     };
 
     hero.addEventListener("touchstart", onTs, { passive: true });
+    hero.addEventListener("touchmove", onTm, { passive: false });
     hero.addEventListener("touchend", onTe, { passive: true });
     hero.addEventListener("touchcancel", () => (touchSwipeRef.current.active = false), { passive: true });
     window.addEventListener("keydown", showUI);
@@ -89,6 +114,7 @@ export default function HeroSlideshow() {
       hero.removeEventListener("touchstart", showUI);
       hero.removeEventListener("pointerdown", showUI);
       hero.removeEventListener("touchstart", onTs);
+      hero.removeEventListener("touchmove", onTm);
       hero.removeEventListener("touchend", onTe);
       window.removeEventListener("keydown", showUI);
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
@@ -113,6 +139,8 @@ export default function HeroSlideshow() {
           effect="fade"
           loop={true}
           autoHeight={true}
+          allowTouchMove={true}
+          touchEventsTarget="container"
           simulateTouch={true}
           touchStartPreventDefault={false}
           keyboard={{ enabled: true }}
@@ -214,6 +242,9 @@ export default function HeroSlideshow() {
           overflow: hidden;
           background: #000;
 
+          /* Mobile Safari: allow vertical scroll while we capture horizontal swipes */
+          touch-action: pan-y;
+
           /* Expose layout vars to all child layers (including the arrow overlay) */
           --side-pad: 56px;
         }
@@ -224,7 +255,7 @@ export default function HeroSlideshow() {
           z-index: 1;
 
           /* Help iOS Safari recognize horizontal swipe gestures reliably */
-          touch-action: pan-y;
+          touch-action: pan-y pinch-zoom;
         }
 
         /* Swiper fills hero */

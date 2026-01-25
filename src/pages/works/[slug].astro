@@ -1,20 +1,14 @@
 ---
-import SiteLayout from "../../layouts/SiteLayout.astro";
 import { getCollection } from "astro:content";
 
-/** Required for dynamic routes */
 export async function getStaticPaths() {
-  // ✅ define helper INSIDE getStaticPaths so it cannot go missing in compiled output
-  function safeSlug(entry) {
-    const s = entry?.data?.slug ?? entry?.slug;
-    return typeof s === "string" && s.trim().length ? s.trim() : null;
-  }
-
   const all = await getCollection("galleries");
 
   return all
     .map((entry) => {
-      const slug = safeSlug(entry);
+      const raw = entry?.data?.slug ?? entry?.slug;
+      const slug = typeof raw === "string" ? raw.trim() : "";
+
       if (!slug) return null;
       return { params: { slug } };
     })
@@ -22,26 +16,9 @@ export async function getStaticPaths() {
 }
 
 const { slug } = Astro.params;
-
-// Redirect to first image page
-const target = `/works/${slug}/0/`;
 ---
 
-<SiteLayout title={`rob danielson photography`} description="Photography by Rob Danielson.">
-  <div style="max-width: 720px; margin: 60px auto; text-align: center;">
-    <p style="color: rgba(255,255,255,.75); font-size: 13px; letter-spacing: .04em;">
-      opening gallery…
-    </p>
-
-    <!-- Static-safe redirect -->
-    <meta http-equiv="refresh" content={`0; url=${target}`} />
-
-    <script is:inline>
-      window.location.replace("{target}");
-    </script>
-
-    <noscript>
-      <a href={target} style="color: rgba(255,255,255,.9);">Continue</a>
-    </noscript>
-  </div>
-</SiteLayout>
+<!-- Bounce to index 0 -->
+<script>
+  window.location.replace(`/works/${slug}/0`);
+</script>

@@ -15,6 +15,8 @@ export default function GallerySingleView({
 
   const [idx, setIdx] = useState(safeStart);
 
+  const imageStageRef = useRef(null);
+
   // keep index in sync if route changes startIndex
   useEffect(() => {
     setIdx(safeStart);
@@ -118,6 +120,60 @@ export default function GallerySingleView({
     else goNext();
   };
 
+  // iOS Safari can treat horizontal swipes as scroll/back-gesture unless we prevent default
+  // ONLY after we detect a horizontal intent. Use native listeners so we can set passive:false.
+  useEffect(() => {
+    const el = imageStageRef.current;
+    if (!el) return;
+
+    let active = false;
+    let x0 = 0;
+    let y0 = 0;
+    let lock = null; // 'x' | 'y'
+
+    const ts = (e) => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      active = true;
+      lock = null;
+      x0 = t.clientX;
+      y0 = t.clientY;
+    };
+
+    const tm = (e) => {
+      if (!active) return;
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      const dx = t.clientX - x0;
+      const dy = t.clientY - y0;
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+
+      if (lock == null && (absX > 10 || absY > 10)) {
+        lock = absX > absY * 1.2 ? "x" : "y";
+      }
+
+      if (lock === "x") e.preventDefault();
+    };
+
+    const te = () => {
+      active = false;
+      lock = null;
+    };
+
+    el.addEventListener("touchstart", ts, { passive: true });
+    el.addEventListener("touchmove", tm, { passive: false });
+    el.addEventListener("touchend", te, { passive: true });
+    el.addEventListener("touchcancel", te, { passive: true });
+
+    return () => {
+      el.removeEventListener("touchstart", ts);
+      el.removeEventListener("touchmove", tm);
+      el.removeEventListener("touchend", te);
+      el.removeEventListener("touchcancel", te);
+    };
+  }, []);
+
   // keyboard navigation
   useEffect(() => {
     const onKey = (e) => {
@@ -158,6 +214,7 @@ export default function GallerySingleView({
       <div className="stage" aria-label={title ? `${title} image viewer` : "image viewer"}>
         <div
           className="imageStage"
+          ref={imageStageRef}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onPointerCancel={() => (swipeRef.current.active = false)}
