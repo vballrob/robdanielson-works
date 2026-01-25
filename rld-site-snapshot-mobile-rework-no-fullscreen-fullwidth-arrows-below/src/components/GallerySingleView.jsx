@@ -80,6 +80,44 @@ export default function GallerySingleView({
     else goNext();
   };
 
+  // Touch fallback for iOS Safari (some environments won't consistently fire pointer events)
+  const onTouchStart = (e) => {
+    const t = e.touches && e.touches[0];
+    if (!t) return;
+    swipeRef.current = {
+      active: true,
+      x0: t.clientX,
+      y0: t.clientY,
+      t0: Date.now(),
+      pointerId: null,
+    };
+  };
+
+  const onTouchEnd = (e) => {
+    const s = swipeRef.current;
+    if (!s.active) return;
+    swipeRef.current.active = false;
+
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - s.x0;
+    const dy = t.clientY - s.y0;
+    const dt = Date.now() - s.t0;
+
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    const minX = 44;
+    const maxY = 60;
+    const maxTime = 650;
+
+    if (absX < minX) return;
+    if (absY > maxY) return;
+    if (dt > maxTime) return;
+
+    if (dx > 0) goPrev();
+    else goNext();
+  };
+
   // keyboard navigation
   useEffect(() => {
     const onKey = (e) => {
@@ -123,6 +161,9 @@ export default function GallerySingleView({
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onPointerCancel={() => (swipeRef.current.active = false)}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+          onTouchCancel={() => (swipeRef.current.active = false)}
         >
           {/* image */}
           <img className="mainImg" src={cur} alt="" />
@@ -423,19 +464,79 @@ export default function GallerySingleView({
         }
 
         @media (max-width: 520px) {
-          /* Mobile: keep landscape work closer to the header/menu */
-          #gallerySingleRoot .imageStage {
-            align-items: flex-start;
-          }
+          /* Mobile contract (requested):
+             - no fullscreen control
+             - image sits directly under header
+             - image uses full width
+             - nav arrows live below the image
+          */
 
           #gallerySingleRoot .stage {
-            --side-pad: 28px;
-            --arrow-pad: 52px;
+            height: auto;
+            padding: 0;
+            --side-pad: 0px;
+            --arrow-pad: 0px;
+            --bottom-space: 0px;
+            grid-template-rows: auto auto;
           }
 
+          #gallerySingleRoot .imageStage {
+            grid-row: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            justify-content: flex-start;
+            padding-inline: 0;
+            overflow: visible;
+          }
+
+          #gallerySingleRoot .mainImg {
+            width: 100%;
+            max-width: 100%;
+            height: auto;
+            max-height: 72vh;
+            object-fit: contain;
+          }
+
+          /* Move arrows into the flow, directly under the image */
+          #gallerySingleRoot .gsvNav {
+            position: static;
+            inset: auto;
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 14px 0;
+          }
+
+          #gallerySingleRoot .navBtn {
+            position: static;
+            transform: none;
+            width: 44px;
+            height: 36px;
+            font-size: 24px;
+            opacity: 0.60;
+          }
+
+          #gallerySingleRoot .navBtn:hover {
+            transform: none;
+          }
+
+          /* Dots sit right under the arrow row */
+          #gallerySingleRoot .dotsRow {
+            grid-row: 2;
+            padding: 10px 14px 0;
+          }
+
+          #gallerySingleRoot button.dot {
+            width: 6px;
+            height: 6px;
+          }
+
+          /* Fullscreen overrides are irrelevant on mobile (toggle hidden), but keep safe defaults */
           :fullscreen #gallerySingleRoot .stage {
-            --side-pad: 22px;
-            --arrow-pad: 52px;
+            height: auto;
+            grid-template-rows: auto auto;
           }
         }
 

@@ -23,6 +23,10 @@ export default function HeroSlideshow() {
 
   const idleTimerRef = useRef(null);
 
+  // iOS Safari can be finicky with Swiper touch in certain layouts.
+  // Add a small, deterministic touch-swipe fallback (mobile only via CSS/layout).
+  const touchSwipeRef = useRef({ x0: 0, y0: 0, t0: 0, active: false });
+
   // Fade UI in on activity; fade out after idle delay
   useEffect(() => {
     const hero = heroRef.current;
@@ -46,6 +50,37 @@ export default function HeroSlideshow() {
     // Touch: use a single "touchstart"/pointerdown to avoid canceling taps on UI controls.
     hero.addEventListener("touchstart", showUI, { passive: true });
     hero.addEventListener("pointerdown", showUI, { passive: true });
+
+    // Touch-swipe fallback: only interpret mostly-horizontal, quick gestures.
+    const onTs = (e) => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      touchSwipeRef.current = { x0: t.clientX, y0: t.clientY, t0: Date.now(), active: true };
+    };
+    const onTe = (e) => {
+      const s = touchSwipeRef.current;
+      if (!s.active) return;
+      s.active = false;
+
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - s.x0;
+      const dy = t.clientY - s.y0;
+      const dt = Date.now() - s.t0;
+
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+      if (absX < 44) return;
+      if (absY > 60) return;
+      if (dt > 650) return;
+
+      if (dx > 0) prev();
+      else next();
+    };
+
+    hero.addEventListener("touchstart", onTs, { passive: true });
+    hero.addEventListener("touchend", onTe, { passive: true });
+    hero.addEventListener("touchcancel", () => (touchSwipeRef.current.active = false), { passive: true });
     window.addEventListener("keydown", showUI);
 
     return () => {
@@ -53,6 +88,8 @@ export default function HeroSlideshow() {
       hero.removeEventListener("mouseenter", showUI);
       hero.removeEventListener("touchstart", showUI);
       hero.removeEventListener("pointerdown", showUI);
+      hero.removeEventListener("touchstart", onTs);
+      hero.removeEventListener("touchend", onTe);
       window.removeEventListener("keydown", showUI);
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
@@ -75,6 +112,7 @@ export default function HeroSlideshow() {
           modules={[Autoplay, EffectFade, Keyboard]}
           effect="fade"
           loop={true}
+          autoHeight={true}
           simulateTouch={true}
           touchStartPreventDefault={false}
           keyboard={{ enabled: true }}
@@ -103,6 +141,17 @@ export default function HeroSlideshow() {
           className={`heroDots uiChrome ${uiVisible ? "show" : "hide"}`}
           aria-label="Slide navigation"
         >
+          {/* Mobile-only arrows (below image) */}
+          <button
+            type="button"
+            className="mNavBtn mLeft"
+            onClick={prev}
+            aria-label="Previous image"
+            title="Previous"
+          >
+            ‹
+          </button>
+
           {slides.map((_, idx) => (
             <button
               key={idx}
@@ -112,6 +161,16 @@ export default function HeroSlideshow() {
               onClick={() => goTo(idx)}
             />
           ))}
+
+          <button
+            type="button"
+            className="mNavBtn mRight"
+            onClick={next}
+            aria-label="Next image"
+            title="Next"
+          >
+            ›
+          </button>
         </div>
               </div>
             </SwiperSlide>
@@ -380,31 +439,98 @@ export default function HeroSlideshow() {
         }
 
         @media (max-width: 520px) {
+          /* Mobile: different interaction contract
+             - no fullscreen control
+             - image sits directly under header
+             - image uses full width
+             - nav arrows live below the image
+          */
           #heroSlideshowRoot .hero {
-            height: clamp(420px, 72vh, 620px);
-            /* Ensure gutters are wide enough to keep controls off the image on iPhone */
-            --side-pad: 60px;
+            height: auto;
+            --side-pad: 0px;
           }
+
           #heroSlideshowRoot .slide {
-            --bottom-space: 66px;
+            grid-template-rows: auto auto;
+            --bottom-space: 0px;
+            padding: 0;
           }
+
+          #heroSlideshowRoot .stage {
+            align-items: flex-start;
+            padding: 0;
+          }
+
+          :fullscreen #heroSlideshowRoot .hero,
+          :fullscreen #heroSlideshowRoot .slide,
+          :fullscreen #heroSlideshowRoot .stage {
+            height: auto;
+          }
+
+          #heroSlideshowRoot img.heroImg.heroImg {
+            width: 100% !important;
+            max-width: 100% !important;
+            height: auto !important;
+            max-height: 70vh !important;
+          }
+
           #heroSlideshowRoot .heroDots {
-            gap: 8px;
+            grid-row: 2;
+            gap: 10px;
+            padding: 12px 14px 0;
+            justify-content: space-between;
           }
+
           #heroSlideshowRoot button.dot {
             width: 6px;
             height: 6px;
           }
-          #heroSlideshowRoot .navBtn {
-            width: 40px;
-            height: 40px;
-            font-size: 26px;
-          }
-          #heroSlideshowRoot .navBtn.left { left: 10px; }
-          #heroSlideshowRoot .navBtn.right { right: 10px; }
 
-          :fullscreen #heroSlideshowRoot .slide {
-            --bottom-space: 66px;
+          /* Hide overlay arrows on mobile; use below-image arrows instead */
+          #heroSlideshowRoot .heroNav { display: none; }
+
+          #heroSlideshowRoot .mNavBtn {
+            all: unset;
+            width: 44px;
+            height: 36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 999px;
+            background: rgba(0,0,0,.18);
+            color: rgba(255,255,255,.75);
+            font-size: 24px;
+            line-height: 1;
+            opacity: 0.60;
+            cursor: pointer;
+          }
+
+          #heroSlideshowRoot .mNavBtn:active {
+            opacity: 0.82;
+          }
+
+          /* Keep dots centered between arrows */
+          #heroSlideshowRoot .heroDots {
+            display: grid;
+            grid-template-columns: 44px 1fr 44px;
+            align-items: center;
+          }
+
+          #heroSlideshowRoot .heroDots .mLeft { justify-self: start; }
+          #heroSlideshowRoot .heroDots .mRight { justify-self: end; }
+
+          #heroSlideshowRoot .heroDots button.dot {
+            justify-self: center;
+          }
+
+          /* Center the dot cluster */
+          #heroSlideshowRoot .heroDots {
+            column-gap: 0;
+          }
+
+          #heroSlideshowRoot .heroDots button.dot {
+            margin: 0 4px;
           }
         }
 

@@ -125,6 +125,11 @@ export default function FullscreenToggle({ variant = "nav" }) {
         @media (prefers-reduced-motion: reduce) {
           .fsBtn, .icon { transition: none; }
         }
+
+        /* Mobile: hide fullscreen control entirely */
+        @media (max-width: 900px) {
+          .fsBtn { display: none; }
+        }
       `}</style>
     </button>
   );
