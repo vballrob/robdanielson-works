@@ -35,6 +35,51 @@ export default function GallerySingleView({
     setIdx((v) => Math.min(list.length - 1, v + 1));
   };
 
+  // Mobile swipe (pointer-based, no dependencies)
+  const swipeRef = useRef({
+    active: false,
+    x0: 0,
+    y0: 0,
+    t0: 0,
+    pointerId: null,
+  });
+
+  const onPointerDown = (e) => {
+    // only primary touch/pen/mouse
+    if (e.button !== undefined && e.button !== 0) return;
+    swipeRef.current = {
+      active: true,
+      x0: e.clientX,
+      y0: e.clientY,
+      t0: Date.now(),
+      pointerId: e.pointerId ?? null,
+    };
+  };
+
+  const onPointerUp = (e) => {
+    const s = swipeRef.current;
+    if (!s.active) return;
+    swipeRef.current.active = false;
+
+    const dx = e.clientX - s.x0;
+    const dy = e.clientY - s.y0;
+    const dt = Date.now() - s.t0;
+
+    // Require a mostly-horizontal gesture; avoid triggering on scroll.
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    const minX = 44; // px
+    const maxY = 60; // px
+    const maxTime = 650; // ms
+
+    if (absX < minX) return;
+    if (absY > maxY) return;
+    if (dt > maxTime) return;
+
+    if (dx > 0) goPrev();
+    else goNext();
+  };
+
   // keyboard navigation
   useEffect(() => {
     const onKey = (e) => {
@@ -73,7 +118,12 @@ export default function GallerySingleView({
   return (
     <div id="gallerySingleRoot" className="gsv wrap">
       <div className="stage" aria-label={title ? `${title} image viewer` : "image viewer"}>
-        <div className="imageStage">
+        <div
+          className="imageStage"
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => (swipeRef.current.active = false)}
+        >
           {/* image */}
           <img className="mainImg" src={cur} alt="" />
 
@@ -156,6 +206,8 @@ export default function GallerySingleView({
 
           --side-pad: 56px;
           --bottom-space: 56px;
+          --arrow-pad: 56px;
+          --arrow-pad: 56px;
 
           display: grid;
           grid-template-rows: 1fr var(--bottom-space);
@@ -174,6 +226,12 @@ export default function GallerySingleView({
           display: flex;
           align-items: flex-end;
           justify-content: center;
+
+          /* Reserve a calm left/right gutter for arrows, so they don't sit on the image */
+          padding-inline: var(--arrow-pad);
+
+          /* iOS: capture horizontal swipes while still allowing vertical scroll */
+          touch-action: pan-y;
 
           overflow: hidden;
           background: #000;
@@ -237,9 +295,9 @@ export default function GallerySingleView({
           cursor: default;
         }
 
-        /* Default position (regular) */
-        #gallerySingleRoot .navBtn.left { left: 18px; }
-        #gallerySingleRoot .navBtn.right { right: 18px; }
+        /* Default position (regular) — sit inside the reserved arrow gutter */
+        #gallerySingleRoot .navBtn.left { left: 12px; }
+        #gallerySingleRoot .navBtn.right { right: 12px; }
 
         /* Fullscreen: nudge closer to viewport edge (match hero) */
         :fullscreen #gallerySingleRoot .navBtn.left { left: 16px; }
@@ -319,6 +377,7 @@ export default function GallerySingleView({
           width: 100vw;
           --side-pad: 44px;
           --bottom-space: 44px;
+          --arrow-pad: 52px;
           grid-template-rows: auto var(--bottom-space) 1fr;
         }
 
@@ -345,19 +404,38 @@ export default function GallerySingleView({
         @media (max-width: 900px) {
           #gallerySingleRoot .stage {
             height: clamp(480px, 78vh, 740px);
-            --side-pad: 28px;
+            --side-pad: 32px;
             --bottom-space: 72px;
+            --arrow-pad: 52px;
           }
 
           :fullscreen #gallerySingleRoot .stage {
-            --side-pad: 24px;
+            --side-pad: 28px;
             --bottom-space: 72px;
+            --arrow-pad: 52px;
           }
 
           #gallerySingleRoot .navBtn {
             width: 40px;
             height: 40px;
             font-size: 26px;
+          }
+        }
+
+        @media (max-width: 520px) {
+          /* Mobile: keep landscape work closer to the header/menu */
+          #gallerySingleRoot .imageStage {
+            align-items: flex-start;
+          }
+
+          #gallerySingleRoot .stage {
+            --side-pad: 28px;
+            --arrow-pad: 52px;
+          }
+
+          :fullscreen #gallerySingleRoot .stage {
+            --side-pad: 22px;
+            --arrow-pad: 52px;
           }
         }
 

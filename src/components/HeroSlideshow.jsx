@@ -75,6 +75,8 @@ export default function HeroSlideshow() {
           modules={[Autoplay, EffectFade, Keyboard]}
           effect="fade"
           loop={true}
+          simulateTouch={true}
+          touchStartPreventDefault={false}
           keyboard={{ enabled: true }}
           autoplay={{ delay: 5200, disableOnInteraction: false }}
           speed={1200}
@@ -152,12 +154,18 @@ export default function HeroSlideshow() {
           height: clamp(520px, 82vh, 820px);
           overflow: hidden;
           background: #000;
+
+          /* Expose layout vars to all child layers (including the arrow overlay) */
+          --side-pad: 56px;
         }
 
         /* Ensure Swiper sits "under" UI layers */
         #heroSlideshowRoot .hero .swiper {
           position: relative;
           z-index: 1;
+
+          /* Help iOS Safari recognize horizontal swipe gestures reliably */
+          touch-action: pan-y;
         }
 
         /* Swiper fills hero */
@@ -184,7 +192,6 @@ export default function HeroSlideshow() {
           min-height: 0;
           background: #000;
 
-          --side-pad: 56px;
           --top-space: 0px;
           --bottom-space: 56px;
 
@@ -327,6 +334,7 @@ export default function HeroSlideshow() {
         :fullscreen #heroSlideshowRoot .hero {
           height: calc(100vh - 140px);
           width: 100vw;
+          --side-pad: 44px;
         }
 
         :fullscreen #heroSlideshowRoot .stage {
@@ -335,7 +343,6 @@ export default function HeroSlideshow() {
 
         /* ✅ The “75%” fullscreen behavior */
         :fullscreen #heroSlideshowRoot .slide {
-          --side-pad: 44px;
           --top-space: 0px;
           --bottom-space: 44px;
 
@@ -358,18 +365,16 @@ export default function HeroSlideshow() {
         @media (max-width: 900px) {
           #heroSlideshowRoot .hero {
             height: clamp(480px, 78vh, 740px);
+            --side-pad: 44px;
           }
           #heroSlideshowRoot .slide {
-            --side-pad: 28px;
             --bottom-space: 72px;
           }
           #heroSlideshowRoot .heroDots {
-            bottom: 18px;
             gap: 9px;
           }
 
           :fullscreen #heroSlideshowRoot .slide {
-            --side-pad: 24px;
             --bottom-space: 72px;
           }
         }
@@ -377,13 +382,13 @@ export default function HeroSlideshow() {
         @media (max-width: 520px) {
           #heroSlideshowRoot .hero {
             height: clamp(420px, 72vh, 620px);
+            /* Ensure gutters are wide enough to keep controls off the image on iPhone */
+            --side-pad: 60px;
           }
           #heroSlideshowRoot .slide {
-            --side-pad: 18px;
             --bottom-space: 66px;
           }
           #heroSlideshowRoot .heroDots {
-            bottom: 16px;
             gap: 8px;
           }
           #heroSlideshowRoot button.dot {
@@ -399,7 +404,6 @@ export default function HeroSlideshow() {
           #heroSlideshowRoot .navBtn.right { right: 10px; }
 
           :fullscreen #heroSlideshowRoot .slide {
-            --side-pad: 14px;
             --bottom-space: 66px;
           }
         }
