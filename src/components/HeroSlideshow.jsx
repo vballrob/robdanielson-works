@@ -26,6 +26,8 @@ export default function HeroSlideshow() {
   const [uiVisible, setUiVisible] = useState(true);
   const idleTimerRef = useRef(null);
 
+  const [isCoarse, setIsCoarse] = useState(false);
+
   const prev = () => swiperRef.current?.slidePrev?.();
   const next = () => swiperRef.current?.slideNext?.();
 
@@ -35,6 +37,21 @@ export default function HeroSlideshow() {
     if (typeof s.slideToLoop === "function") s.slideToLoop(idx);
     else if (typeof s.slideTo === "function") s.slideTo(idx);
   };
+
+  // Determine coarse pointer (mobile/tablet touch) for responsive behavior.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(hover: none) and (pointer: coarse)");
+    const apply = () => setIsCoarse(!!mq.matches);
+    apply();
+    // Safari < 14 uses addListener/removeListener
+    if (mq.addEventListener) mq.addEventListener("change", apply);
+    else mq.addListener(apply);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", apply);
+      else mq.removeListener(apply);
+    };
+  }, []);
 
   // Subtle UI fade (desktop mainly). No touchmove listeners (they break taps).
   useEffect(() => {
@@ -69,11 +86,11 @@ export default function HeroSlideshow() {
       <div className="hero" ref={heroRef}>
         <Swiper
           modules={[Autoplay, EffectFade, Keyboard]}
-          effect="fade"
+          effect={isCoarse ? "slide" : "fade"}
           loop={true}
           keyboard={{ enabled: true }}
           autoplay={{ delay: 5200, disableOnInteraction: false }}
-          speed={1200}
+          speed={isCoarse ? 520 : 1200}
           onSwiper={(s) => (swiperRef.current = s)}
           onSlideChange={(s) =>
             setActiveIdx(typeof s?.realIndex === "number" ? s.realIndex : 0)
@@ -327,7 +344,7 @@ export default function HeroSlideshow() {
             #heroSlideshowRoot .swiper-wrapper,
             #heroSlideshowRoot .swiper-slide {
               height: auto;
-              overflow: visible;
+              overflow: hidden;
             }
 
             #heroSlideshowRoot .slide {
