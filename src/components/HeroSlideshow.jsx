@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay, EffectFade, Keyboard } from "swiper/modules";
 
@@ -6,11 +6,13 @@ import "swiper/css";
 import "swiper/css/effect-fade";
 
 /**
- * HERO (LOCKED DESKTOP BASELINE)
- * - Desktop: fade, centered contain, dots below, overlay arrows, fullscreen scales (body/html fullscreen).
- * - Mobile: slide + autoHeight, full-width images, controls below; no overlay arrows.
+ * Desktop baseline is LOCKED:
+ * - fade effect, centered contain image, dots below image, overlay arrows, fullscreen scaling (78vh)
  *
- * Single source of truth with responsive branches (no duplicate components).
+ * Mobile branch:
+ * - slide effect (no fade stacking), NO loop (prevents iOS forward-blank w/ duplicated slides),
+ * - controls docked fixed to bottom, safe-area aware,
+ * - stage uses available viewport space above dock.
  */
 const slides = [
   { src: "/hero/01.jpg", alt: "Hero image 1" },
@@ -26,12 +28,27 @@ export default function HeroSlideshow() {
   const swiperRef = useRef(null);
   const heroRef = useRef(null);
 
+  // Compute coarse pointer after mount to avoid hydration mismatch.
+  const [isCoarse, setIsCoarse] = useState(false);
+
   const [activeIdx, setActiveIdx] = useState(0);
   const [uiVisible, setUiVisible] = useState(true);
 
-  const isCoarse =
-    typeof window !== "undefined" &&
-    window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const mq = window.matchMedia("(hover: none) and (pointer: coarse)");
+    const update = () => setIsCoarse(!!mq.matches);
+    update();
+
+    if (mq.addEventListener) mq.addEventListener("change", update);
+    else mq.addListener(update);
+
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", update);
+      else mq.removeListener(update);
+    };
+  }, []);
 
   const prev = () => swiperRef.current?.slidePrev?.();
   const next = () => swiperRef.current?.slideNext?.();
@@ -39,18 +56,21 @@ export default function HeroSlideshow() {
     const s = swiperRef.current;
     if (!s) return;
     if (typeof s.slideToLoop === "function") s.slideToLoop(i);
-    else if (typeof s.slideTo === "function") s.slideTo(i);
+    else s.slideTo(i);
   };
 
-  // Desktop-only UI fade (do not affect mobile)
+  // Desktop-only UI fade behavior (mobile keeps UI always visible)
   useEffect(() => {
-    if (isCoarse) return;
+    if (isCoarse) {
+      setUiVisible(true);
+      return;
+    }
 
     let timer;
     const showUI = () => {
       setUiVisible(true);
       clearTimeout(timer);
-      timer = window.setTimeout(() => setUiVisible(false), 1600);
+      timer = setTimeout(() => setUiVisible(false), 1600);
     };
 
     showUI();
@@ -69,18 +89,22 @@ export default function HeroSlideshow() {
 
   return (
     <div id="heroSlideshowRoot" className="wrap">
-      <div className="hero" ref={heroRef}>
+      <div className={`hero ${isCoarse ? "isCoarse" : "isFine"}`} ref={heroRef}>
         <Swiper
           modules={[Autoplay, EffectFade, Keyboard]}
           effect={isCoarse ? "slide" : "fade"}
-          loop
+          loop={!isCoarse}
           keyboard={{ enabled: true }}
-          autoplay={{ delay: 5200, disableOnInteraction: false }}
+          autoplay={isCoarse ? false : { delay: 5200, disableOnInteraction: false }}
           speed={isCoarse ? 320 : 1200}
           allowTouchMove
           simulateTouch
           touchStartPreventDefault={false}
-          autoHeight={isCoarse}
+          preloadImages={true}
+          updateOnImagesReady={true}
+          watchSlidesProgress={true}
+          observer={true}
+          observeParents={true}
           onSwiper={(s) => (swiperRef.current = s)}
           onSlideChange={(s) =>
             setActiveIdx(typeof s?.realIndex === "number" ? s.realIndex : 0)
@@ -88,55 +112,35 @@ export default function HeroSlideshow() {
         >
           {slides.map((s, i) => (
             <SwiperSlide key={s.src}>
-              <div className="slideInner">
-                <img
-                  className="heroImg"
-                  src={s.src}
-                  alt={s.alt}
-                  draggable={false}
-                  loading={i === 0 ? "eager" : "lazy"}
-                />
+              <div className="slide">
+                <div className="stage">
+                  <img
+                    className="heroImg"
+                    src={s.src}
+                    alt={s.alt}
+                    draggable={false}
+                    loading={isCoarse ? "eager" : i === 0 ? "eager" : "lazy"}
+                  />
+                </div>
+
+                {/* Desktop dots below image (locked) */}
+                <div className="heroDotsBelow" aria-label="Slide navigation">
+                  {slides.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`heroDot ${idx === activeIdx ? "active" : ""}`}
+                      aria-label={`Go to slide ${idx + 1}`}
+                      onClick={() => goTo(idx)}
+                    />
+                  ))}
+                </div>
               </div>
             </SwiperSlide>
           ))}
         </Swiper>
 
-        {/* Dots BELOW the image (desktop + mobile) */}
-        <div className="heroDotsBelow" aria-label="Slide navigation">
-          {slides.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className={`heroDot ${idx === activeIdx ? "active" : ""}`}
-              aria-label={`Go to slide ${idx + 1}`}
-              onClick={() => goTo(idx)}
-            />
-          ))}
-        </div>
-
-        {/* Mobile arrows BELOW the image */}
-        <div className="heroMobileArrows" aria-label="Mobile navigation">
-          <button
-            type="button"
-            className="heroRowBtn"
-            onClick={prev}
-            aria-label="Previous"
-            title="Previous"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="heroRowBtn"
-            onClick={next}
-            aria-label="Next"
-            title="Next"
-          >
-            ›
-          </button>
-        </div>
-
-        {/* Desktop overlay arrows only */}
+        {/* Desktop overlay arrows only (locked) */}
         <div className={`heroNav ${uiVisible ? "show" : "hide"}`}>
           <button className="navBtn left" onClick={prev} aria-label="Previous">
             ‹
@@ -146,49 +150,66 @@ export default function HeroSlideshow() {
           </button>
         </div>
 
+        {/* Mobile fixed dock (arrows + dots) */}
+        <div className="heroMobileDock" role="navigation" aria-label="Hero navigation">
+          <button type="button" className="dockBtn" onClick={prev} aria-label="Previous">
+            ‹
+          </button>
+
+          <div className="dockDots" aria-label="Slide navigation">
+            {slides.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className={`dockDot ${idx === activeIdx ? "active" : ""}`}
+                aria-label={`Go to slide ${idx + 1}`}
+                onClick={() => goTo(idx)}
+              />
+            ))}
+          </div>
+
+          <button type="button" className="dockBtn" onClick={next} aria-label="Next">
+            ›
+          </button>
+        </div>
+
         <style>{`
-          /* --- Base / Desktop (LOCKED) --- */
           #heroSlideshowRoot .hero {
             position: relative;
             width: 100%;
+            background: #000;
+          }
+
+          #heroSlideshowRoot .hero.isFine {
             height: clamp(520px, 82vh, 820px);
+            overflow: hidden;
+          }
+
+          #heroSlideshowRoot .hero.isFine .swiper,
+          #heroSlideshowRoot .hero.isFine .swiper-wrapper,
+          #heroSlideshowRoot .hero.isFine .swiper-slide {
+            width: 100%;
+            height: 100%;
             background: #000;
             overflow: hidden;
+          }
+
+          #heroSlideshowRoot .hero.isFine .slide {
+            height: 100%;
+            width: 100%;
             display: grid;
             grid-template-rows: 1fr auto;
-          }
-
-          /* Swiper fills the hero stage on desktop */
-          #heroSlideshowRoot .swiper {
-            width: 100%;
-            height: 100%;
-            background: #000;
-          }
-          #heroSlideshowRoot .swiper,
-          #heroSlideshowRoot .swiper-wrapper,
-          #heroSlideshowRoot .swiper-slide {
-            height: 100%;
-            overflow: hidden;
-            background: #000;
-          }
-
-          #heroSlideshowRoot .swiper-slide {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-          }
-
-          #heroSlideshowRoot .slideInner {
-            width: 100%;
-            height: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
             padding: 0 56px;
             box-sizing: border-box;
           }
 
-          /* Critical: contain, no crop (override global img rules) */
+          #heroSlideshowRoot .stage {
+            min-height: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+
           #heroSlideshowRoot img.heroImg {
             width: auto !important;
             height: auto !important;
@@ -199,14 +220,12 @@ export default function HeroSlideshow() {
             display: block !important;
           }
 
-          /* Dots below (desktop) */
           #heroSlideshowRoot .heroDotsBelow {
             display: flex;
             justify-content: center;
             gap: 10px;
-            padding: 18px 0 0;
+            padding-top: 18px;
             pointer-events: auto;
-            z-index: 5;
           }
 
           #heroSlideshowRoot button.heroDot {
@@ -215,39 +234,32 @@ export default function HeroSlideshow() {
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            border: 1px solid rgba(255, 255, 255, 0.38);
+            border: 1px solid rgba(255,255,255,0.38);
             background: transparent;
             opacity: 0.6;
             cursor: pointer;
-            transition: opacity 160ms ease, transform 160ms ease,
-              background 160ms ease, border-color 160ms ease;
+            transition: opacity 160ms ease, transform 160ms ease, background 160ms ease,
+              border-color 160ms ease;
           }
 
           #heroSlideshowRoot button.heroDot:hover {
             opacity: 0.92;
             transform: scale(1.2);
-            border-color: rgba(255, 255, 255, 0.6);
-            background: rgba(255, 255, 255, 0.08);
-          }
-
-          #heroSlideshowRoot button.heroDot:focus-visible {
-            outline: 2px solid rgba(255, 255, 255, 0.55);
-            outline-offset: 4px;
+            border-color: rgba(255,255,255,0.6);
+            background: rgba(255,255,255,0.08);
           }
 
           #heroSlideshowRoot button.heroDot.active {
             opacity: 0.82;
             transform: scale(1.12);
-            background: rgba(255, 255, 255, 0.08);
+            background: rgba(255,255,255,0.08);
           }
 
-          /* Desktop overlay arrows */
           #heroSlideshowRoot .heroNav {
             position: absolute;
             inset: 0;
             pointer-events: none;
             transition: opacity 240ms ease;
-            z-index: 20;
           }
           #heroSlideshowRoot .heroNav.show { opacity: 1; }
           #heroSlideshowRoot .heroNav.hide { opacity: 0; }
@@ -260,119 +272,129 @@ export default function HeroSlideshow() {
             width: 44px;
             height: 44px;
             border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            background: rgba(0, 0, 0, 0.18);
-            color: rgba(255, 255, 255, 0.7);
+            border: 1px solid rgba(255,255,255,0.14);
+            background: rgba(0,0,0,0.18);
+            color: rgba(255,255,255,0.7);
             font-size: 28px;
             opacity: 0.28;
             cursor: pointer;
-            transition: opacity 180ms ease, background 180ms ease,
-              border-color 180ms ease, transform 180ms ease;
+            transition: opacity 180ms ease, background 180ms ease, border-color 180ms ease,
+              transform 180ms ease;
           }
           #heroSlideshowRoot .navBtn:hover {
             opacity: 0.62;
-            border-color: rgba(255, 255, 255, 0.26);
-            background: rgba(0, 0, 0, 0.28);
+            border-color: rgba(255,255,255,0.26);
+            background: rgba(0,0,0,0.28);
             transform: translateY(-50%) scale(1.02);
           }
           #heroSlideshowRoot .navBtn.left { left: 18px; }
           #heroSlideshowRoot .navBtn.right { right: 18px; }
 
-          /* Mobile arrows hidden on desktop */
-          #heroSlideshowRoot .heroMobileArrows {
-            display: none;
-            justify-content: center;
-            gap: 24px;
-            padding: 14px 0 0;
-          }
-          #heroSlideshowRoot .heroRowBtn {
-            all: unset;
-            width: 44px;
-            height: 44px;
-            border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            background: rgba(0, 0, 0, 0.18);
-            color: rgba(255, 255, 255, 0.7);
-            font-size: 28px;
-            line-height: 44px;
-            text-align: center;
-            opacity: 0.4;
-            cursor: pointer;
-          }
-
-          /* --- Fullscreen scaling (desktop baseline) --- */
-          /* Your toggle fullscreens body OR html; include both + webkit */
+          :fullscreen #heroSlideshowRoot img.heroImg,
           body:fullscreen #heroSlideshowRoot img.heroImg,
           html:fullscreen #heroSlideshowRoot img.heroImg,
-          :fullscreen #heroSlideshowRoot img.heroImg,
           body:-webkit-full-screen #heroSlideshowRoot img.heroImg,
           html:-webkit-full-screen #heroSlideshowRoot img.heroImg {
             max-height: 78vh !important;
             max-width: 90vw !important;
           }
 
-          body:fullscreen #heroSlideshowRoot .slideInner,
-          html:fullscreen #heroSlideshowRoot .slideInner,
-          :fullscreen #heroSlideshowRoot .slideInner,
-          body:-webkit-full-screen #heroSlideshowRoot .slideInner,
-          html:-webkit-full-screen #heroSlideshowRoot .slideInner {
-            padding: 0 28px;
+          #heroSlideshowRoot .heroMobileDock {
+            display: none;
           }
 
-          body:fullscreen #heroSlideshowRoot .hero,
-          html:fullscreen #heroSlideshowRoot .hero,
-          :fullscreen #heroSlideshowRoot .hero,
-          body:-webkit-full-screen #heroSlideshowRoot .hero,
-          html:-webkit-full-screen #heroSlideshowRoot .hero {
-            height: clamp(620px, 90vh, 980px);
-          }
-
-          /* --- Mobile contract (stabilize: no blank slides) --- */
           @media (hover: none) and (pointer: coarse) {
-            /* Avoid height: auto on swiper containers; rely on autoHeight for active slide
-               but keep slide visibility stable with non-zero padding and hidden overflow. */
-            #heroSlideshowRoot .hero {
-              height: auto;
+            #heroSlideshowRoot .hero.isCoarse {
               overflow: visible;
-              grid-template-rows: auto auto auto;
+              padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
             }
 
-            #heroSlideshowRoot .swiper {
-              height: auto;
-            }
-            #heroSlideshowRoot .swiper-wrapper {
-              height: auto;
-            }
-            #heroSlideshowRoot .swiper-slide {
+            #heroSlideshowRoot .hero.isCoarse .swiper,
+            #heroSlideshowRoot .hero.isCoarse .swiper-wrapper,
+            #heroSlideshowRoot .hero.isCoarse .swiper-slide {
               height: auto !important;
               overflow: hidden;
             }
 
-            #heroSlideshowRoot .slideInner {
+            #heroSlideshowRoot .hero.isCoarse .slide {
               height: auto;
+              width: 100%;
+              display: block;
               padding: 0;
-              align-items: flex-start;
-              justify-content: center;
             }
 
-            #heroSlideshowRoot img.heroImg {
+            #heroSlideshowRoot .hero.isCoarse .stage {
+              align-items: flex-start;
+            }
+
+            #heroSlideshowRoot .hero.isCoarse img.heroImg {
               width: 100% !important;
               max-width: 100% !important;
               height: auto !important;
               max-height: none !important;
             }
 
-            /* No overlay arrows on mobile */
             #heroSlideshowRoot .heroNav {
               display: none;
             }
-
-            /* Bring dots closer + show mobile arrows */
             #heroSlideshowRoot .heroDotsBelow {
-              padding-top: 14px;
+              display: none;
             }
-            #heroSlideshowRoot .heroMobileArrows {
+
+            #heroSlideshowRoot .heroMobileDock {
               display: flex;
+              position: fixed;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              z-index: 9999;
+              align-items: center;
+              justify-content: center;
+              gap: 18px;
+              padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+              background: rgba(0,0,0,0.62);
+              backdrop-filter: blur(8px);
+              -webkit-backdrop-filter: blur(8px);
+              border-top: 1px solid rgba(255,255,255,0.08);
+            }
+
+            #heroSlideshowRoot .dockBtn {
+              all: unset;
+              width: 44px;
+              height: 44px;
+              border-radius: 999px;
+              border: 1px solid rgba(255,255,255,0.14);
+              background: rgba(0,0,0,0.18);
+              color: rgba(255,255,255,0.75);
+              font-size: 28px;
+              line-height: 44px;
+              text-align: center;
+              opacity: 0.55;
+              cursor: pointer;
+            }
+
+            #heroSlideshowRoot .dockDots {
+              display: flex;
+              gap: 10px;
+              align-items: center;
+              justify-content: center;
+            }
+
+            #heroSlideshowRoot .dockDot {
+              all: unset;
+              width: 8px;
+              height: 8px;
+              border-radius: 50%;
+              border: 1px solid rgba(255,255,255,0.42);
+              opacity: 0.7;
+              background: transparent;
+              cursor: pointer;
+            }
+
+            #heroSlideshowRoot .dockDot.active {
+              background: rgba(255,255,255,0.12);
+              opacity: 0.9;
+              transform: scale(1.12);
             }
           }
 
