@@ -1,6 +1,17 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
 import HeroSlideshow from "../components/HeroSlideshow.jsx";
+
+/* Update filenames to match exactly what exists in /public/hero */
+const heroImages = [
+  "/hero/01.jpg",
+  "/hero/02.jpg",
+  "/hero/03.jpg",
+  "/hero/04.jpg",
+  "/hero/05.jpg",
+  "/hero/06.jpg",
+  "/hero/07.jpg",
+];
 ---
 
 <SiteLayout
@@ -8,5 +19,5 @@ import HeroSlideshow from "../components/HeroSlideshow.jsx";
   description="Photography by Rob Danielson."
   url="https://robdanielson.works"
 >
-  <HeroSlideshow client:load />
+  <HeroSlideshow client:load images={heroImages} />
 </SiteLayout>

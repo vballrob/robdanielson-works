@@ -41,6 +41,31 @@ function IconExit() {
 export default function FullscreenToggle({ variant = "nav" }) {
   const [isFs, setIsFs] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [isMobileLike, setIsMobileLike] = useState(false);
+
+  // Deterministic: never show fullscreen controls on touch-first / mobile-like devices.
+  // This protects the "mobile contract" even if CSS media queries behave differently
+  // across Safari variants (e.g., iPhone landscape).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const mqCoarse = window.matchMedia("(hover: none) and (pointer: coarse)");
+    const mqNarrow = window.matchMedia("(max-width: 900px)");
+
+    const compute = () => setIsMobileLike(!!(mqCoarse.matches || mqNarrow.matches));
+    compute();
+
+    // Safari < 14 uses addListener/removeListener
+    const add = (mq) => (mq.addEventListener ? mq.addEventListener("change", compute) : mq.addListener(compute));
+    const remove = (mq) => (mq.removeEventListener ? mq.removeEventListener("change", compute) : mq.removeListener(compute));
+
+    add(mqCoarse);
+    add(mqNarrow);
+    return () => {
+      remove(mqCoarse);
+      remove(mqNarrow);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -66,6 +91,8 @@ export default function FullscreenToggle({ variant = "nav" }) {
       // ignore
     }
   };
+
+  if (isMobileLike) return null;
 
   return (
     <button
